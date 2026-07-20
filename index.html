@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>waste sorter</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #111; color: #fff; }
+        video { width: 100%; max-width: 400px; border-radius: 10px; margin-top: 10px; }
+        button { margin: 10px; padding: 15px; font-size: 18px; border-radius: 8px; border: none; background: #00ff88; font-weight: bold; }
+        button:disabled { background: #555; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <h2> waste segregation ai </h2>
+    
+    <button onclick="connectESP32()">1. connect esp32 via bluetooth</button>
+    <br>
+    <video id="webcam" autoplay playsinline></video>
+    <br>
+    <button id="scanBtn" onclick="predictWaste()">2. scan waste</button>
+    
+    <h3 id="result">loading model in the background...</h3>
+
+    <script>
+        const video = document.getElementById('webcam');
+        const resultText = document.getElementById('result');
+        const scanBtn = document.getElementById('scanBtn');
+        let model;
+        
+        let bleDevice;
+        let wasteCharacteristic;
+        let isScanning = false;
+
+        const SERVICE_UUID = '12345678-1234-5678-1234-56789abcdef0';
+        const CHARACTERISTIC_UUID = 'abcdef01-1234-5678-1234-56789abcdef0';
+
+        // Load the model immediately when the page opens
+        async function loadModel() {
+            try {
+                model = await tf.loadGraphModel('./tfjs_model/model.json');
+                resultText.innerText = "model loaded! waiting for instructions...";
+            } catch (err) {
+                resultText.innerText = "failed to load model. check files.";
+            }
+        }
+        loadModel();
+
+        async function setupCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+            } catch (err) {
+                resultText.innerText = "camera access denied.";
+            }
+        }
+        setupCamera();
+
+        async function connectESP32() {
+            try {
+                resultText.innerText = "scanning for esp32... 🔍";
+                bleDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'waste_ai_esp' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+                
+                const server = await bleDevice.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                wasteCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+                
+                resultText.innerText = "esp32 connected! 🔥";
+            } catch (err) {
+                console.error(err);
+                resultText.innerText = "bluetooth connection failed ⁶🤷‍♂️⁷";
+            }
+        }
+
+        async function predictWaste() {
+            // Prevent double clicks that cause GATT errors
+            if (isScanning) return; 
+            if (!model) {
+                resultText.innerText = "model is still loading, please wait...";
+                return;
+            }
+
+            isScanning = true;
+            scanBtn.disabled = true;
+            resultText.innerText = "analyzing the waste...";
+            
+            try {
+                // Convert video to tensor and normalize the pixels
+                const tensor = tf.browser.fromPixels(video)
+                    .resizeNearestNeighbor([224, 224])
+                    .toFloat()
+                    .div(255.0) // This fixes the "always wet" glitch
+                    .expandDims(0);
+                
+                const predictions = await model.predict(tensor).data();
+                
+                const isWet = predictions[0] > predictions[1];
+                const wasteType = isWet ? "wet" : "dry";
+                const serialMsg = isWet ? "W" : "D"; 
+
+                resultText.innerText = `looks like ${wasteType} waste! sending '${serialMsg}' to esp32.`;
+
+                if (wasteCharacteristic) {
+                    const encoder = new TextEncoder();
+                    await wasteCharacteristic.writeValue(encoder.encode(serialMsg));
+                } else {
+                    resultText.innerText += "\n(no esp32 connected wirelessly)";
+                }
+            } catch (err) {
+                console.error(err);
+                resultText.innerText += "\n(failed to scan or send data)";
+            } finally {
+                // Unlock the button after everything is finished
+                isScanning = false;
+                scanBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
