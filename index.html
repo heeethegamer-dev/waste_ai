@@ -13,13 +13,13 @@
 </head>
 <body>
     <h2> waste segregation ai </h2>
-    
+
     <button onclick="connectESP32()">1. connect esp32 via bluetooth</button>
     <br>
     <video id="webcam" autoplay playsinline></video>
     <br>
     <button id="scanBtn" onclick="predictWaste()">2. scan waste</button>
-    
+
     <h3 id="result">loading model in the background...</h3>
 
     <script>
@@ -27,7 +27,7 @@
         const resultText = document.getElementById('result');
         const scanBtn = document.getElementById('scanBtn');
         let model;
-        
+
         let bleDevice;
         let wasteCharacteristic;
         let isScanning = false;
@@ -35,7 +35,6 @@
         const SERVICE_UUID = '12345678-1234-5678-1234-56789abcdef0';
         const CHARACTERISTIC_UUID = 'abcdef01-1234-5678-1234-56789abcdef0';
 
-        // Load the model immediately when the page opens
         async function loadModel() {
             try {
                 model = await tf.loadGraphModel('./tfjs_model/model.json');
@@ -63,11 +62,11 @@
                     filters: [{ name: 'waste_ai_esp' }],
                     optionalServices: [SERVICE_UUID]
                 });
-                
+
                 const server = await bleDevice.gatt.connect();
                 const service = await server.getPrimaryService(SERVICE_UUID);
                 wasteCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
-                
+
                 resultText.innerText = "esp32 connected! 🔥";
             } catch (err) {
                 console.error(err);
@@ -76,8 +75,7 @@
         }
 
         async function predictWaste() {
-            // Prevent double clicks that cause GATT errors
-            if (isScanning) return; 
+            if (isScanning) return;
             if (!model) {
                 resultText.innerText = "model is still loading, please wait...";
                 return;
@@ -86,20 +84,19 @@
             isScanning = true;
             scanBtn.disabled = true;
             resultText.innerText = "analyzing the waste...";
-            
+
             try {
-                // Convert video to tensor and normalize the pixels
                 const tensor = tf.browser.fromPixels(video)
                     .resizeNearestNeighbor([224, 224])
                     .toFloat()
-                    .div(255.0) // This fixes the "always wet" glitch
+                    .div(255.0)
                     .expandDims(0);
-                
+
                 const predictions = await model.predict(tensor).data();
-                
+
                 const isWet = predictions[0] > predictions[1];
                 const wasteType = isWet ? "wet" : "dry";
-                const serialMsg = isWet ? "W" : "D"; 
+                const serialMsg = isWet ? "W" : "D";
 
                 resultText.innerText = `looks like ${wasteType} waste! sending '${serialMsg}' to esp32.`;
 
@@ -113,7 +110,6 @@
                 console.error(err);
                 resultText.innerText += "\n(failed to scan or send data)";
             } finally {
-                // Unlock the button after everything is finished
                 isScanning = false;
                 scanBtn.disabled = false;
             }
