@@ -1,0 +1,3 @@
+## 2024-03-24 - WebGL Memory Leaks in TensorFlow.js Frontend
+**Learning:** In the TensorFlow.js frontend, failing to clean up tensors properly causes WebGL memory leaks that accumulate with every scan. `tf.tidy()` cannot wrap asynchronous code (like `model.predict(tensor).data()`), so we must extract preprocessing into `tf.tidy()` and manually call `.dispose()` on any resulting tensors (both the input tensor and the prediction tensor).
+**Action:** Always wrap synchronous tensor preprocessing steps in `tf.tidy()` and manually call `.dispose()` on tensors returned by models or used across async boundaries.
