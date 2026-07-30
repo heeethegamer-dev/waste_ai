@@ -85,14 +85,21 @@
             scanBtn.disabled = true;
             resultText.innerText = "analyzing the waste...";
 
+            let tensor;
+            let predictionTensor;
             try {
-                const tensor = tf.browser.fromPixels(video)
-                    .resizeNearestNeighbor([224, 224])
-                    .toFloat()
-                    .div(255.0)
-                    .expandDims(0);
+                // ⚡ Bolt: Memory Leak Fix
+                // Wrap synchronous tensor preprocessing in tf.tidy() to automatically dispose of intermediate tensors.
+                tensor = tf.tidy(() => {
+                    return tf.browser.fromPixels(video)
+                        .resizeNearestNeighbor([224, 224])
+                        .toFloat()
+                        .div(255.0)
+                        .expandDims(0);
+                });
 
-                const predictions = await model.predict(tensor).data();
+                predictionTensor = model.predict(tensor);
+                const predictions = await predictionTensor.data();
 
                 const isWet = predictions[0] > predictions[1];
                 const wasteType = isWet ? "wet" : "dry";
@@ -110,6 +117,11 @@
                 console.error(err);
                 resultText.innerText += "\n(failed to scan or send data)";
             } finally {
+                // ⚡ Bolt: Memory Leak Fix
+                // Manually dispose tensors that cross async boundaries.
+                if (tensor) tensor.dispose();
+                if (predictionTensor) predictionTensor.dispose();
+
                 isScanning = false;
                 scanBtn.disabled = false;
             }
