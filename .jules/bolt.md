@@ -1,0 +1,3 @@
+## 2026-08-02 - TensorFlow.js WebGL Memory Management Across Async Boundaries
+**Learning:** `tf.tidy()` is great for cleaning up intermediate tensors in synchronous code, but it cannot wrap asynchronous operations (like awaiting `.data()` on a prediction tensor). If prediction tensors or input tensors cross an async boundary, they will leak WebGL memory if not handled explicitly.
+**Action:** When using asynchronous operations like `.data()` on prediction tensors, manually extract the tensor, `await` its data, and then explicitly call `.dispose()` on both the input tensor and prediction tensor, while keeping synchronous preprocessing isolated within its own `tf.tidy()` block.
