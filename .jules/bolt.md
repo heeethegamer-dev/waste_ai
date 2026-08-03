@@ -1,0 +1,3 @@
+## 2024-05-24 - [Fixing WebGL Memory Leaks in TFJS Async Prediction]
+**Learning:** [Explicit memory management is required in TensorFlow.js to prevent WebGL memory leaks. `tf.tidy()` is great for synchronous code, but it cannot wrap asynchronous operations (like `model.predict().data()`). Tensors used across async boundaries must be explicitly captured and disposed of.]
+**Action:** [Whenever implementing a prediction flow in the frontend using TensorFlow.js, wrap the synchronous preprocessing steps in `tf.tidy()`. For the actual prediction which spans an async boundary, capture the input and prediction tensors and manually call `.dispose()` on them after resolving the data.]

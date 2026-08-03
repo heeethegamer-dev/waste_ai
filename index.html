@@ -86,13 +86,22 @@
             resultText.innerText = "analyzing the waste...";
 
             try {
-                const tensor = tf.browser.fromPixels(video)
-                    .resizeNearestNeighbor([224, 224])
-                    .toFloat()
-                    .div(255.0)
-                    .expandDims(0);
+                // Bolt optimization: wrap synchronous tensor preprocessing in tf.tidy to prevent WebGL memory leaks
+                const tensor = tf.tidy(() => {
+                    return tf.browser.fromPixels(video)
+                        .resizeNearestNeighbor([224, 224])
+                        .toFloat()
+                        .div(255.0)
+                        .expandDims(0);
+                });
 
-                const predictions = await model.predict(tensor).data();
+                // Bolt optimization: capture prediction tensor to dispose it after async .data() resolves
+                const predictionTensor = model.predict(tensor);
+                const predictions = await predictionTensor.data();
+
+                // Bolt optimization: explicitly dispose of tensors crossing async boundaries
+                tensor.dispose();
+                predictionTensor.dispose();
 
                 const isWet = predictions[0] > predictions[1];
                 const wasteType = isWet ? "wet" : "dry";
